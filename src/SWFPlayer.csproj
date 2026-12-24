@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>SWFPlayer</AssemblyName>
+    <RootNamespace>SWFPlayer</RootNamespace>
+    <Version>1.0.0</Version>
+    <Product>SWF Player</Product>
+    <Description>Standalone SWF game launcher powered by Ruffle.</Description>
+  </PropertyGroup>
+  <ItemGroup Condition="Exists('EngineBundle.zip')">
+    <EmbeddedResource Include="EngineBundle.zip" LogicalName="SWFPlayer.EngineBundle.zip" />
+  </ItemGroup>
+</Project>
