@@ -1,0 +1,67 @@
+name: Build Windows single EXE
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Download official Ruffle desktop engine
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = '0.8.0'
+          $url = "https://github.com/ruffle-rs/ruffle/releases/download/v$version/ruffle-$version-windows-x86_64.zip"
+          $archive = Join-Path $env:RUNNER_TEMP 'ruffle.zip'
+          $extract = Join-Path $env:RUNNER_TEMP 'ruffle'
+          Invoke-WebRequest -Uri $url -OutFile $archive
+          if (Test-Path $extract) { Remove-Item $extract -Recurse -Force }
+          New-Item -ItemType Directory -Force -Path $extract | Out-Null
+          Expand-Archive -Path $archive -DestinationPath $extract -Force
+          $exe = Get-ChildItem -Path $extract -Filter 'ruffle.exe' -File -Recurse | Select-Object -First 1
+          if (-not $exe) { throw 'ruffle.exe was not found in the official Ruffle archive.' }
+          if (Test-Path 'src/EngineBundle.zip') { Remove-Item 'src/EngineBundle.zip' -Force }
+          Compress-Archive -Path (Join-Path $extract '*') -DestinationPath 'src/EngineBundle.zip' -CompressionLevel Optimal
+
+      - name: Publish self-contained single-file EXE
+        run: >-
+          dotnet publish src/SWFPlayer.csproj
+          -c Release
+          -r win-x64
+          --self-contained true
+          -p:PublishSingleFile=true
+          -p:IncludeNativeLibrariesForSelfExtract=true
+          -p:EnableCompressionInSingleFile=true
+          -p:DebugType=None
+          -p:DebugSymbols=false
+          -o dist
+
+      - name: Verify output
+        shell: pwsh
+        run: |
+          if (-not (Test-Path 'dist/SWFPlayer.exe')) { throw 'SWFPlayer.exe was not produced.' }
+          $file = Get-Item 'dist/SWFPlayer.exe'
+          if ($file.Length -lt 1MB) { throw 'SWFPlayer.exe looks unexpectedly small; engine embedding may have failed.' }
+          Write-Host "Built $($file.FullName) ($($file.Length) bytes)"
+
+      - name: Upload EXE artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SWFPlayer-win-x64
+          path: dist/SWFPlayer.exe
+          if-no-files-found: error
+          retention-days: 30
