@@ -11,32 +11,33 @@
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{position:fixed;inset:0;width:100%;height:100%;margin:0;overflow:hidden;background:#111318;touch-action:none;overscroll-behavior:none;user-select:none;-webkit-user-select:none}
 #stage{position:absolute;inset:0;overflow:hidden;background:#111318;touch-action:none}
-#pad{position:absolute;background:#f9fafb;border:2px solid #68717e;border-radius:8px;overflow:hidden;touch-action:none}
-#pad:before{content:"";position:absolute;inset:0;opacity:.045;background-image:linear-gradient(#526071 1px,transparent 1px),linear-gradient(90deg,#526071 1px,transparent 1px);background-size:24px 24px;pointer-events:none}
-#top{position:absolute;z-index:5;top:max(10px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);max-width:calc(100vw - 24px);padding:8px 13px;border:1px solid #3b424d;border-radius:999px;background:rgba(25,29,36,.92);color:#e8edf4;font:13px -apple-system,BlinkMacSystemFont,sans-serif;white-space:nowrap;pointer-events:none}
+#pad{position:absolute;background:#08090b;border:1px solid #404855;overflow:hidden;touch-action:none}
+#screen{display:block;width:100%;height:100%;pointer-events:none}
+#top{position:absolute;z-index:5;top:max(10px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);max-width:calc(100vw - 24px);padding:8px 13px;border:1px solid #3b424d;border-radius:999px;background:rgba(25,29,36,.88);color:#e8edf4;font:13px -apple-system,BlinkMacSystemFont,sans-serif;white-space:nowrap;pointer-events:none}
 #dot{display:inline-block;width:8px;height:8px;margin-right:7px;border-radius:50%;background:#e3aa35}
 #dot.ok{background:#38c878}
-#hint{position:absolute;z-index:4;bottom:max(12px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);color:#aab2bf;font:12px -apple-system,BlinkMacSystemFont,sans-serif;pointer-events:none;white-space:nowrap}
-#cursor{position:absolute;z-index:2;width:17px;height:17px;border:2px solid #1769e0;border-radius:50%;background:rgba(23,105,224,.13);transform:translate(-50%,-50%);display:none;pointer-events:none}
-#pad.active #cursor{display:block}#pad.down{border-color:#1769e0}
+#hint{position:absolute;z-index:4;bottom:max(12px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);color:#aab2bf;font:12px -apple-system,BlinkMacSystemFont,sans-serif;text-shadow:0 1px 4px #000;pointer-events:none;white-space:nowrap}
+#cursor{position:absolute;z-index:2;width:17px;height:17px;border:2px solid #39a3ff;border-radius:50%;background:rgba(23,105,224,.17);transform:translate(-50%,-50%);display:none;pointer-events:none}
+#pad.active #cursor{display:block}#pad.down{border-color:#3b9cff}
 #error{display:none;position:absolute;inset:0;z-index:10;align-items:center;justify-content:center;padding:30px;color:#fff;text-align:center;font:16px -apple-system,BlinkMacSystemFont,sans-serif;background:#111318}
 </style>
 </head>
 <body>
 <main id="stage">
 <div id="top"><span id="dot"></span><span id="status">PC 연결 중…</span></div>
-<div id="pad"><div id="cursor"></div></div>
-<div id="hint">Apple Pencil 또는 손가락을 대고 움직이세요</div>
+<div id="pad"><canvas id="screen"></canvas><div id="cursor"></div></div>
+<div id="hint">PC 화면 위에서 Apple Pencil을 대고 움직이세요</div>
 <div id="error">PC 연결이 끊어졌습니다.<br>PC의 DrawPad 앱을 확인하고 QR 코드를 다시 스캔하세요.</div>
 </main>
 <script>
 (() => {
 'use strict';
-const pad=document.getElementById('pad'),cursor=document.getElementById('cursor');
+const pad=document.getElementById('pad'),canvas=document.getElementById('screen');
+const ctx=canvas.getContext('2d',{alpha:false}),cursor=document.getElementById('cursor');
 const status=document.getElementById('status'),dot=document.getElementById('dot');
 const errorBox=document.getElementById('error'),token=new URLSearchParams(location.search).get('token')||'';
 const scheme=location.protocol==='https:'?'wss:':'ws:';
-let ws=null,activePointer=null,sw=16,sh=9,rect={left:0,top:0,width:1,height:1},down=false;
+let ws=null,activePointer=null,sw=16,sh=9,rect={left:0,top:0,width:1,height:1},down=false,gotFrame=false;
 function setStatus(s,ok){status.textContent=s;dot.classList.toggle('ok',!!ok)}
 function layout(){
  const w=window.innerWidth,h=window.innerHeight,ratio=sw/sh;
@@ -59,6 +60,23 @@ function release(e){
  else if(ws&&ws.readyState===WebSocket.OPEN)ws.send(JSON.stringify({type:'pointer',x:0,y:0,down:false}));
  try{if(pad.hasPointerCapture(id))pad.releasePointerCapture(id)}catch(_){}
 }
+async function drawFrame(data){
+ try{
+  let bitmap;
+  if(typeof createImageBitmap==='function') bitmap=await createImageBitmap(new Blob([data],{type:'image/jpeg'}));
+  else {
+   bitmap=await new Promise((resolve,reject)=>{
+    const url=URL.createObjectURL(new Blob([data],{type:'image/jpeg'}));
+    const img=new Image();img.onload=()=>{URL.revokeObjectURL(url);resolve(img)};
+    img.onerror=()=>{URL.revokeObjectURL(url);reject(new Error('JPEG decode failed'))};img.src=url;
+   });
+  }
+  if(canvas.width!==sw||canvas.height!==sh){canvas.width=sw;canvas.height=sh}
+  ctx.drawImage(bitmap,0,0,sw,sh);
+  if(bitmap.close)bitmap.close();
+  if(!gotFrame){gotFrame=true;setStatus('PC 화면 실시간 수신 중 · 펜으로 그리기',true)}
+ }catch(_){}
+}
 pad.addEventListener('contextmenu',e=>e.preventDefault());
 pad.addEventListener('dragstart',e=>e.preventDefault());
 pad.addEventListener('pointerdown',e=>{
@@ -78,11 +96,15 @@ window.addEventListener('resize',layout);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)release(null)});
 layout();
 ws=new WebSocket(scheme+'//'+location.host+'/ws?token='+encodeURIComponent(token));
-ws.addEventListener('open',()=>setStatus('PC 연결됨 · 펜을 대고 드래그',true));
+ws.binaryType='arraybuffer';
+ws.addEventListener('open',()=>setStatus('PC 연결됨 · 화면 불러오는 중…',true));
 ws.addEventListener('message',e=>{
- try{const m=JSON.parse(e.data);if(m.type==='ready'&&m.screen){
- sw=Math.max(1,Number(m.screen.width)||16);sh=Math.max(1,Number(m.screen.height)||9);layout();
- }}catch(_){}
+ if(typeof e.data==='string'){
+  try{const m=JSON.parse(e.data);if(m.type==='ready'&&m.screen){
+   sw=Math.max(1,Number(m.screen.width)||16);sh=Math.max(1,Number(m.screen.height)||9);
+   canvas.width=sw;canvas.height=sh;layout();
+  }}catch(_){}
+ }else drawFrame(e.data);
 });
 ws.addEventListener('close',()=>{release(null);setStatus('PC 연결 끊김',false);errorBox.style.display='flex'});
 ws.addEventListener('error',()=>setStatus('연결 오류',false));
