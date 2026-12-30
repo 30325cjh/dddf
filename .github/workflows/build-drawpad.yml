@@ -1,0 +1,42 @@
+name: Build DrawPad Windows EXE
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'DrawPad/**'
+      - '.github/workflows/build-drawpad.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install dependencies
+        run: python -m pip install -r DrawPad/requirements.txt pyinstaller
+      - name: Build single-file Windows app
+        working-directory: DrawPad
+        run: pyinstaller --noconfirm --clean --onefile --windowed --name DrawPad --add-data "web;web" --collect-all aiohttp --collect-all qrcode --collect-all PIL app.py
+      - name: Verify EXE
+        shell: pwsh
+        run: |
+          if (!(Test-Path "DrawPad/dist/DrawPad.exe")) { throw "DrawPad.exe was not generated" }
+          $file = Get-Item "DrawPad/dist/DrawPad.exe"
+          if ($file.Length -lt 1000000) { throw "EXE file is unexpectedly small" }
+          Write-Host "Verified: $($file.FullName), $($file.Length) bytes"
+      - name: Upload Windows EXE
+        uses: actions/upload-artifact@v4
+        with:
+          name: DrawPad-Windows-x64
+          path: DrawPad/dist/DrawPad.exe
+          if-no-files-found: error
+          retention-days: 30
