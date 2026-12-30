@@ -25,7 +25,7 @@ jobs:
         run: python -m pip install -r DrawPad/requirements.txt pyinstaller
       - name: Build single-file Windows app
         working-directory: DrawPad
-        run: pyinstaller --noconfirm --clean --onefile --windowed --name DrawPad --add-data "web;web" --collect-all aiohttp --collect-all qrcode --collect-all PIL app.py
+        run: pyinstaller --noconfirm --clean --onefile --windowed --name DrawPad --add-data "web;web" --collect-all aiohttp --collect-all qrcode --collect-all PIL --collect-all mss app.py
       - name: Verify EXE
         shell: pwsh
         run: |
